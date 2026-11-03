@@ -56,3 +56,7 @@ usage_statistics_webtalk.html
 webtalk_pn.xml
 isim.cmd
 fuseRelaunch.cmd
+impact.xsl
+webtalk_impact.xml
+_impactbatch.log
+*.ipf
