@@ -17,14 +17,18 @@ NET "shL" LOC = "L14";
 NET "shR" LOC = "M13";
 
 # LEDs LD0-LD7: shifter output
-NET "Sout<0>" LOC = "K12";
-NET "Sout<1>" LOC = "P14";
-NET "Sout<2>" LOC = "L12";
-NET "Sout<3>" LOC = "N14";
-NET "Sout<4>" LOC = "P13";
-NET "Sout<5>" LOC = "N12";
-NET "Sout<6>" LOC = "P12";
-NET "Sout<7>" LOC = "P11";
+NET "sout<0>" LOC = "K12";
+NET "sout<1>" LOC = "P14";
+NET "sout<2>" LOC = "L12";
+NET "sout<3>" LOC = "N14";
+NET "sout<4>" LOC = "P13";
+NET "sout<5>" LOC = "N12";
+NET "sout<6>" LOC = "P12";
+NET "sout<7>" LOC = "P11";
 
-NET "clk"   LOC = "T9";    # 50 MHz on-board oscillator
-NET "reset" LOC = "L13";   # BTN1 (or M14 = BTN2)
+# 50 MHz on-board oscillator
+NET "clk" LOC = "T9";
+NET "clk" PERIOD = 20 ns;
+
+# BTN1: reset
+NET "reset" LOC = "L13";
