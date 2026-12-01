@@ -60,3 +60,19 @@ impact.xsl
 webtalk_impact.xml
 _impactbatch.log
 *.ipf
+
+# Coregen generated files (keep .xco, .cgp and the .vhd wrapper)
+**/ipcore_dir/*/doc/
+**/ipcore_dir/*.asy
+**/ipcore_dir/*.sym
+**/ipcore_dir/*.vho
+**/ipcore_dir/*.xise
+**/ipcore_dir/*_flist.txt
+**/ipcore_dir/*_xmdf.tcl
+**/ipcore_dir/create_*.tcl
+**/ipcore_dir/core_resources.txt
+**/ipcore_dir/gui_latency.txt
+*.ncf
+
+# command-line build output (build_phase.sh)
+Digital_Design_Circuits/lab11/phase*/build/

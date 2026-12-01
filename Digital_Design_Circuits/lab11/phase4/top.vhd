@@ -6,7 +6,7 @@ port(
   clk : in STD_LOGIC;
   clr : in STD_LOGIC;
   btn : in STD_LOGIC;
-  expert : in STD_LOGIC;   -- switch: '0' = novice, '1' = expert
+  expert : in STD_LOGIC;
   an  : out STD_LOGIC_VECTOR(3 downto 0);
   digits : out STD_LOGIC_VECTOR(6 downto 0);
   leds: out STD_LOGIC_VECTOR(7 downto 0)
@@ -67,7 +67,7 @@ end component;
   signal b,q   : std_logic_vector(4 downto 0);
   signal in16bit: std_logic_vector(15 downto 0);
   signal out7bit: std_logic_vector(6 downto 0);
-  signal btn_p : std_logic;  -- debounced button, one clk pulse per press
+  signal btn_p : std_logic;
   
 begin
 
@@ -80,8 +80,6 @@ U1: clkdiv
   clkfast=>clkfast
 );
 
--- debounce the button: btn_p is '1' for one 50 MHz cycle on each press,
--- so the accumulator adds the points once per press
 U0: debounce
   port map(
     clk   => clk,

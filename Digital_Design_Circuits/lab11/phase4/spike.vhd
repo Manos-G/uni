@@ -90,8 +90,6 @@ when others => lights <= "00000000";
 end case;
 end process;
 
--- btn added to the sensitivity list and grade <= "00" when btn = '0'
--- (the given code had only state, and no else, which made a latch)
 C3: process(state, btn)
 begin
 case state is
