@@ -1,0 +1,21 @@
+# Extracted copies of PicoBlaze.zip / KCPSM3.zip (the zips are tracked; re-extract with:
+#   unzip PicoBlaze.zip -d tools/PicoBlaze && unzip KCPSM3.zip -d tools/KCPSM3)
+tools/PicoBlaze/
+tools/KCPSM3/
+
+# KCPSM3 assembler side outputs (the generated <prog>.vhd ROM is kept, ISE needs it)
+*.fmt
+*.FMT
+*.LOG
+*.hex
+*.HEX
+*.dec
+*.DEC
+*.coe
+*.COE
+*.m
+*.M
+PASS*.DAT
+CONSTANT.TXT
+LABELS.TXT
+OUT.TXT
