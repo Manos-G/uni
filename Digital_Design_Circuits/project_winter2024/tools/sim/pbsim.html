@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- page is dark by design: stops Chrome's auto dark mode from recolouring the segments -->
+<meta name="color-scheme" content="dark">
+<title>PicoBlaze Board Sim</title>
+<style>
+  :root {
+    color-scheme: only dark;
+    --bg: #14161a; --panel: #1d2026; --line: #2c3038; --text: #e6e8ec; --muted: #9aa1ad;
+    --pcb: #1f5f3a; --pcb-edge: #164a2c; --seg-on: #ff3b30; --seg-off: #3a1512;
+    --led-on: #ffd60a; --led-off: #3d3a22; --accent: #4da3ff; --bad: #ff6b6b; --good: #5ad17a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) 320px; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+  h1 { font-size: 18px; margin: 0 0 4px; grid-column: 1 / -1; }
+  .sub { color: var(--muted); margin: 0; grid-column: 1 / -1; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; grid-column: 1 / -1; }
+  button, select, input[type=text] {
+    background: #262a32; color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 12px; font: inherit; cursor: pointer;
+  }
+  input[type=text] { width: 3.2em; text-align: center; cursor: text; font-family: ui-monospace, monospace; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #06121f; border-color: var(--accent); font-weight: 600; }
+  .file { color: var(--muted); font-family: ui-monospace, monospace; font-size: 13px; }
+  .board { align-self: start; background: var(--pcb); border: 3px solid var(--pcb-edge); border-radius: 14px; padding: 20px; display: grid; gap: 22px; }
+  .label { color: #cfe8d6; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px; }
+  .display { background: #0b0b0b; border-radius: 8px; padding: 14px 18px; display: inline-flex; gap: 14px; }
+  .display svg { width: 64px; height: 104px; }
+  .seg { fill: var(--seg-off); transition: fill 40ms; }
+  .seg.on { fill: var(--seg-on); filter: drop-shadow(0 0 4px rgba(255,59,48,.7)); }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .led { display: grid; justify-items: center; gap: 4px; font: 11px ui-monospace, monospace; color: #cfe8d6; }
+  .led i { width: 18px; height: 18px; border-radius: 50%; background: var(--led-off); border: 2px solid #0f2a1a; }
+  .led i.on { background: var(--led-on); box-shadow: 0 0 10px var(--led-on); }
+  .sw { display: grid; justify-items: center; gap: 4px; font: 11px ui-monospace, monospace; color: #cfe8d6; cursor: pointer; user-select: none; }
+  .sw .track { width: 22px; height: 40px; background: #0e2416; border-radius: 4px; position: relative; border: 1px solid #0a1a10; }
+  .sw .knob { position: absolute; left: 2px; width: 16px; height: 16px; background: #d9d9d9; border-radius: 3px; bottom: 2px; transition: bottom 80ms; }
+  .sw.on .knob { bottom: 20px; background: #fff; }
+  .btn-reset { background: #2b2b2b; color: #fff; border: 2px solid #111; border-radius: 50%; width: 44px; height: 44px; padding: 0; font-size: 11px; }
+  .bottom { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-end; }
+  .mono { font-family: ui-monospace, monospace; }
+  .regs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 10px; font: 13px ui-monospace, monospace; }
+  .regs span b { color: var(--muted); font-weight: 400; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font: 13px ui-monospace, monospace; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; }
+  .log { font: 12px ui-monospace, monospace; max-height: 170px; overflow: auto; color: var(--muted); margin: 0; padding: 0; list-style: none; }
+  .msg { padding: 8px 12px; border-radius: 6px; grid-column: 1 / -1; display: none; }
+  .msg.err { display: block; background: #3a1616; color: var(--bad); border: 1px solid #5a2222; }
+  .msg.info { display: block; background: #16283a; color: #a9d1ff; border: 1px solid #22405a; }
+  .ports { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 13px; }
+  .side { display: grid; gap: 16px; align-content: start; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+  .drop { outline: 2px dashed var(--accent); outline-offset: -6px; }
+</style>
+</head>
+<body>
+<main id="app">
+  <h1>PicoBlaze board simulator</h1>
+  <p class="sub">Runs the <span class="mono">.hex</span> that <span class="mono">tools/assemble.sh</span> produces on a KCPSM3 model at the board's 50&nbsp;MHz (25M instructions/s). Drop a .hex file anywhere on the page.</p>
+
+  <div class="toolbar">
+    <button id="open" class="primary">Open .hex…</button>
+    <input id="fileInput" type="file" accept=".hex,.HEX,.psm,.PSM" hidden>
+    <span id="fileName" class="file">no program loaded</span>
+    <span style="flex:1"></span>
+    <button id="runBtn">Run</button>
+    <button id="stepBtn" title="Execute one instruction">Step</button>
+    <button id="resetBtn" title="Reset the processor (BTN3)">Reset</button>
+    <select id="speed" title="Simulation speed relative to the real board">
+      <option value="0.01">0.01× (slow motion)</option>
+      <option value="0.1">0.1×</option>
+      <option value="1" selected>1× real time</option>
+      <option value="10">10×</option>
+      <option value="1000">as fast as possible</option>
+    </select>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <section class="board" aria-label="Spartan-3 board">
+    <div>
+      <div class="label">7-segment display (port B, packed BCD: tens = bits 7..4, ones = bits 3..0)</div>
+      <div class="display" id="display"></div>
+    </div>
+    <div>
+      <div class="label">LEDs LD7…LD0 (port A)</div>
+      <div class="row" id="leds"></div>
+    </div>
+    <div class="bottom">
+      <div>
+        <div class="label">Switches SW7…SW0 (input port) · click or press keys 0–7</div>
+        <div class="row" id="switches"></div>
+      </div>
+      <div class="led"><button class="btn-reset" id="btn3" title="BTN3 = reset">BTN3</button>reset</div>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="card">
+      <h2>Processor</h2>
+      <dl class="kv">
+        <dt>state</dt><dd id="state">—</dd>
+        <dt>PC</dt><dd id="pc">000</dd>
+        <dt>next</dt><dd id="next">—</dd>
+        <dt>flags</dt><dd id="flags">Z=0 C=0</dd>
+        <dt>stack</dt><dd id="stack">0</dd>
+        <dt>sim time</dt><dd id="simtime">0.000 s</dd>
+        <dt>speed</dt><dd id="rate">—</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h2>Registers</h2>
+      <div class="regs" id="regs"></div>
+    </div>
+    <div class="card">
+      <h2>Port mapping (match tp_top.vhd)</h2>
+      <div class="ports">
+        switches IN <input type="text" id="pSw" value="00">
+        LEDs OUT <input type="text" id="pLed" value="01">
+        display OUT <input type="text" id="pDisp" value="02">
+      </div>
+    </div>
+    <div class="card">
+      <h2>OUTPUT changes</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+  </aside>
+</main>
+
+<script src="pbcore.js"></script>
+<script>
+'use strict';
+// --- bcd2seg.vhd conversion table (ABCDEFG, '1' = segment on), incl. A-F so bad BCD shows like on the board
+const BCD2SEG = ['1111110','0110000','1101101','1111001','0110011','1011011','1011111','1110000',
+                 '1111111','1111011','1110111','0011111','1001110','0111101','1001111','1000111'];
+
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('pbsim.' + k); return v === null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('pbsim.' + k, v); } catch {} },
+};
+
+// --- board state (this is the glue logic tp_top.vhd will implement) ---
+let switches = 0, ledLatch = 0, dispLatch = 0, dispWritten = false;
+const ports = { sw: 0x00, led: 0x01, disp: 0x02 };
+const outLog = [];
+
+function onInput(port) { return port === ports.sw ? switches : 0; }
+function onOutput(port, value) {
+  if (port === ports.led) ledLatch = value;
+  if (port === ports.disp) { dispLatch = value; dispWritten = true; }
+  // log only writes that change a port's value (programs often rewrite ports in tight loops)
+  if (lastOut[port] === value) return;
+  lastOut[port] = value;
+  outLog.push([cpu ? cpu.simSeconds : 0, port, value]);
+  if (outLog.length > 400) outLog.splice(0, 200);
+}
+const lastOut = new Int16Array(256).fill(-1);
+
+let cpu = null, running = false, fileHandle = null, fileStamp = 0, currentName = '';
+
+// --- build the display: 4 digits like the board; the design uses the right two ---
+const SEG_PATHS = { // 64 x 104 digit, slight slant
+  A: 'M14 6 L50 6 L44 14 L20 14 Z', B: 'M52 8 L52 48 L46 44 L46 16 Z', C: 'M52 56 L52 96 L46 88 L46 60 Z',
+  D: 'M14 98 L50 98 L44 90 L20 90 Z', E: 'M12 56 L12 96 L18 88 L18 60 Z', F: 'M12 8 L12 48 L18 44 L18 16 Z',
+  G: 'M14 52 L20 47 L44 47 L50 52 L44 57 L20 57 Z',
+};
+const digitEls = [];
+for (let d = 0; d < 4; d++) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 64 104');
+  const segs = {};
+  for (const [name, p] of Object.entries(SEG_PATHS)) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', p); path.setAttribute('class', 'seg'); svg.appendChild(path); segs[name] = path;
+  }
+  $('display').appendChild(svg); digitEls.push(segs);
+}
+function drawDigit(segs, nibble, enabled) {
+  const code = enabled ? BCD2SEG[nibble] : '0000000';
+  'ABCDEFG'.split('').forEach((n, i) => segs[n].classList.toggle('on', code[i] === '1'));
+}
+
+const ledEls = [], swEls = [];
+for (let b = 7; b >= 0; b--) {
+  const led = document.createElement('div'); led.className = 'led';
+  led.innerHTML = `<i></i>LD${b}`; $('leds').appendChild(led); ledEls[b] = led.firstChild;
+  const sw = document.createElement('div'); sw.className = 'sw'; sw.title = `SW${b} (key ${b})`;
+  sw.innerHTML = `<div class="track"><div class="knob"></div></div>SW${b}`;
+  sw.addEventListener('click', () => toggleSwitch(b)); $('switches').appendChild(sw); swEls[b] = sw;
+}
+function toggleSwitch(b) { switches ^= 1 << b; store.set('switches', switches); drawBoard(); }
+switches = parseInt(store.get('switches', '0'), 10) & 0xFF;
+
+const regEls = [];
+for (let r = 0; r < 16; r++) {
+  const el = document.createElement('span'); $('regs').appendChild(el); regEls.push(el);
+}
+
+// --- rendering ---
+function drawBoard() {
+  for (let b = 0; b < 8; b++) {
+    ledEls[b].classList.toggle('on', !!(ledLatch >> b & 1));
+    swEls[b].classList.toggle('on', !!(switches >> b & 1));
+  }
+  // right two digits = tens, ones; left two unused (blank) as in the project design
+  drawDigit(digitEls[0], 0, false); drawDigit(digitEls[1], 0, false);
+  drawDigit(digitEls[2], dispLatch >> 4, dispWritten); drawDigit(digitEls[3], dispLatch & 15, dispWritten);
+}
+let lastRateT = performance.now(), lastRateCycles = 0, rateText = '—';
+function drawPanel() {
+  if (!cpu) return;
+  $('state').textContent = cpu.error ? 'stopped (error)' : running ? 'running' : 'paused';
+  $('pc').textContent = PB.hex3(cpu.pc);
+  $('next').textContent = PB.disasm(cpu.rom[cpu.pc]);
+  $('flags').textContent = `Z=${+!!cpu.z} C=${+!!cpu.c}`;
+  $('stack').textContent = String(cpu.sp % 31);
+  $('simtime').textContent = cpu.simSeconds.toFixed(3) + ' s';
+  $('rate').textContent = running ? rateText : '—';
+  for (let r = 0; r < 16; r++) regEls[r].innerHTML = `<b>s${r.toString(16).toUpperCase()}</b> ${PB.hex2(cpu.s[r])}`;
+  $('log').innerHTML = outLog.slice(-12).reverse()
+    .map(([t, p, v]) => `<li>${t.toFixed(3)} s &nbsp;port ${PB.hex2(p)} ← ${PB.hex2(v)}</li>`).join('');
+  $('runBtn').textContent = running ? 'Pause' : 'Run';
+}
+function message(text, kind) { const m = $('msg'); m.textContent = text || ''; m.className = 'msg' + (text ? ' ' + kind : ''); }
+
+// --- main loop: keep simulated time locked to wall time × speed ---
+let lastFrame = 0, debt = 0;
+function frame(now) {
+  if (running && cpu) {
+    const speed = parseFloat($('speed').value);
+    const dt = Math.min((now - lastFrame) / 1000, 0.1);
+    debt += dt * speed * PB.CLOCK_HZ / PB.CLOCKS_PER_INSTR;
+    const t0 = performance.now();
+    while (debt >= 1 && performance.now() - t0 < 12) {
+      const chunk = Math.min(Math.floor(debt), 200000);
+      debt -= cpu.run(chunk);
+      if (cpu.error) { running = false; message(cpu.error, 'err'); break; }
+    }
+    if (debt > 1e6) debt = 0; // can't keep up: don't build an ever-growing backlog
+    if (now - lastRateT > 500) {
+      const ips = (cpu.cycles - lastRateCycles) / ((now - lastRateT) / 1000);
+      rateText = `${(ips / 25e6).toFixed(2)}× real time`;
+      lastRateT = now; lastRateCycles = cpu.cycles;
+    }
+  }
+  lastFrame = now;
+  drawBoard(); drawPanel();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(t => { lastFrame = t; frame(t); });
+
+function resetCpu() {
+  if (!cpu) return;
+  cpu.reset(); ledLatch = 0; dispLatch = 0; dispWritten = false; outLog.length = 0; lastOut.fill(-1); debt = 0;
+  lastRateCycles = 0; message('', '');
+}
+
+// --- loading programs (file picker that re-reads the file when you re-assemble) ---
+function loadText(text, name) {
+  if (/\.psm$/i.test(name)) {
+    message(`${name} is assembly source. Assemble it first: tools/assemble.sh ${name}  — then open the ${name.replace(/\.psm$/i, '.hex')} it creates next to it.`, 'err');
+    return;
+  }
+  try {
+    const rom = PB.parseHex(text);
+    const wasRunning = running || !cpu;
+    cpu = new PB.PicoBlaze(rom, { input: onInput, output: onOutput });
+    resetCpu(); currentName = name;
+    $('fileName').textContent = name + (fileHandle ? ' (watching for changes)' : '');
+    running = wasRunning; lastRateCycles = 0;
+  } catch (e) { message(String(e.message || e), 'err'); }
+}
+$('open').addEventListener('click', async () => {
+  if (window.showOpenFilePicker) {
+    try {
+      [fileHandle] = await window.showOpenFilePicker({ types: [{ description: 'KCPSM3 hex', accept: { 'text/plain': ['.hex', '.psm'] } }] });
+      const f = await fileHandle.getFile(); fileStamp = f.lastModified; loadText(await f.text(), f.name);
+      return;
+    } catch (e) { if (e.name === 'AbortError') return; fileHandle = null; }
+  }
+  $('fileInput').click();
+});
+$('fileInput').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return; fileHandle = null; loadText(await f.text(), f.name); e.target.value = '';
+});
+setInterval(async () => { // auto-reload after tools/assemble.sh rewrites the .hex
+  if (!fileHandle) return;
+  try {
+    const f = await fileHandle.getFile();
+    if (f.lastModified !== fileStamp) { fileStamp = f.lastModified; loadText(await f.text(), f.name); message(`Reloaded ${f.name} (file changed)`, 'info'); setTimeout(() => message('', ''), 2500); }
+  } catch {}
+}, 1000);
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', () => document.body.classList.remove('drop'));
+document.addEventListener('drop', async e => {
+  e.preventDefault(); document.body.classList.remove('drop');
+  const f = e.dataTransfer.files[0]; if (f) { fileHandle = null; loadText(await f.text(), f.name); }
+});
+
+// --- controls ---
+$('runBtn').addEventListener('click', () => { if (cpu && !cpu.error) running = !running; });
+$('stepBtn').addEventListener('click', () => { if (cpu && !cpu.error) { running = false; cpu.run(1); if (cpu.error) message(cpu.error, 'err'); } });
+$('resetBtn').addEventListener('click', resetCpu);
+$('btn3').addEventListener('click', resetCpu);
+$('speed').value = store.get('speed', '1');
+$('speed').addEventListener('change', () => { store.set('speed', $('speed').value); debt = 0; });
+for (const [k, id] of [['sw', 'pSw'], ['led', 'pLed'], ['disp', 'pDisp']]) {
+  const el = $(id); el.value = store.get('port.' + k, el.value);
+  const apply = () => { const v = parseInt(el.value, 16); if (!isNaN(v) && v >= 0 && v < 256) { ports[k] = v; store.set('port.' + k, el.value); } };
+  el.addEventListener('change', apply); apply();
+}
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key >= '0' && e.key <= '7') toggleSwitch(+e.key);
+  else if (e.key === ' ') { e.preventDefault(); $('runBtn').click(); }
+});
+drawBoard();
+</script>
+</body>
+</html>

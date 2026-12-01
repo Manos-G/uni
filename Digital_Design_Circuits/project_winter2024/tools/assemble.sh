@@ -1,7 +1,8 @@
 #!/bin/bash
 # Assemble a PicoBlaze program with the original KCPSM3.EXE (DOS) in headless dosbox.
 # Usage: tools/assemble.sh path/to/prog.psm   (name must be <= 8 chars, DOS limit)
-# Output: prog.vhd (program ROM) next to the .psm, plus prog.log / prog.fmt.
+# Output: prog.vhd (program ROM) next to the .psm, plus prog.hex (for the simulator),
+#         prog.log / prog.fmt. On failure the assembler's error message is printed.
 set -euo pipefail
 
 psm=$(realpath "$1")
@@ -35,4 +36,5 @@ fi
 cp "$work/$up.VHD" "$dir/$name.vhd"
 cp "$work/$up.LOG" "$dir/$name.log"
 cp "$work/$up.FMT" "$dir/$name.fmt"
+cp "$work/$up.HEX" "$dir/$name.hex"   # program image for tools/sim/pbsim.html
 echo "ok: $dir/$name.vhd"

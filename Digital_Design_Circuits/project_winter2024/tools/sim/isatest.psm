@@ -1,0 +1,143 @@
+; isatest.psm - instruction set self-check for the pbcore.js simulator.
+; Every result is written with OUTPUT to port FF-n; test_core.js compares the
+; sequence of (port, value) writes with the values in the comments (hand-computed
+; from UG129). Flags are captured as: s9 = 01 if CARRY, 02 if ZERO (see 'flags').
+;
+                CONSTANT outp, 80
+; --- LOAD / ADD / ADDCY -----------------------------------------
+; (OUTPUT and LOAD leave the flags alone; 'flags' itself destroys them)
+                LOAD s0, F0
+                ADD s0, 20                ; 10, C=1 Z=0
+                OUTPUT s0, outp           ; 80 <- 10
+                LOAD s1, 00
+                ADDCY s1, 00              ; 0+0+C(1)=01, C=0
+                OUTPUT s1, outp           ; 80 <- 01
+                CALL flags                ; 81 <- 00
+                LOAD s2, FF
+                ADD s2, 01                ; 00, C=1 Z=1
+                CALL flags                ; 81 <- 03
+; --- SUB / SUBCY / COMPARE ----------------------------------------
+                LOAD s0, 05
+                SUB s0, 07                ; FE, C(borrow)=1
+                OUTPUT s0, outp           ; 80 <- FE
+                LOAD s1, 10
+                SUBCY s1, 00              ; 10-0-1 = 0F, C=0
+                OUTPUT s1, outp           ; 80 <- 0F
+                CALL flags                ; 81 <- 00
+                LOAD s0, 00
+                SUB s0, 01                ; FF, C=1
+                LOAD s1, 00
+                SUBCY s1, 00              ; 00-0-1 = FF, C=1
+                OUTPUT s1, outp           ; 80 <- FF
+                CALL flags                ; 81 <- 01
+                LOAD s3, 42
+                COMPARE s3, 42            ; Z=1 C=0, s3 unchanged
+                CALL flags                ; 81 <- 02
+                COMPARE s3, 50            ; C=1 Z=0
+                CALL flags                ; 81 <- 01
+                OUTPUT s3, outp           ; 80 <- 42
+; --- AND / OR / XOR / TEST ---------------------------------------
+                LOAD s4, F0
+                ADD s4, 20                ; set C=1 first
+                AND s4, 3C                ; 10 & 3C = 10, C cleared
+                OUTPUT s4, outp           ; 80 <- 10
+                CALL flags                ; 81 <- 00
+                OR s4, 0F                 ; 1F
+                OUTPUT s4, outp           ; 80 <- 1F
+                XOR s4, 1F                ; 00, Z=1
+                CALL flags                ; 81 <- 02
+                LOAD s5, 07
+                TEST s5, 03               ; and=03 -> Z=0, parity(03)=0 -> C=0
+                CALL flags                ; 81 <- 00
+                TEST s5, 01               ; and=01 -> C=1 (odd parity)
+                CALL flags                ; 81 <- 01
+                TEST s5, 80               ; and=00 -> Z=1, C=0
+                CALL flags                ; 81 <- 02
+; --- shifts / rotates --------------------------------------------
+                LOAD s6, 81
+                SL0 s6                    ; 02, C=1
+                OUTPUT s6, outp           ; 80 <- 02
+                SL1 s6                    ; 05, C=0
+                OUTPUT s6, outp           ; 80 <- 05
+                SLX s6                    ; 0B
+                OUTPUT s6, outp           ; 80 <- 0B
+                LOAD s6, 80
+                RL s6                     ; 01, C=1
+                OUTPUT s6, outp           ; 80 <- 01
+                SLA s6                    ; 03 (C=1 shifted in), C=0
+                OUTPUT s6, outp           ; 80 <- 03
+                SR0 s6                    ; 01, C=1
+                OUTPUT s6, outp           ; 80 <- 01
+                SRA s6                    ; 80 (C=1 in at bit7), C=1
+                OUTPUT s6, outp           ; 80 <- 80
+                SRX s6                    ; C0
+                OUTPUT s6, outp           ; 80 <- C0
+                SR1 s6                    ; E0
+                OUTPUT s6, outp           ; 80 <- E0
+                LOAD s6, 01
+                RR s6                     ; 80, C=1
+                OUTPUT s6, outp           ; 80 <- 80
+                SR0 s6                    ; 40
+                SR0 s6                    ; 20
+                SR0 s6                    ; 10
+                SR0 s6                    ; 08
+                SR0 s6                    ; 04
+                SR0 s6                    ; 02
+                SR0 s6                    ; 01
+                SR0 s6                    ; 00, Z=1 C=1
+                CALL flags                ; 81 <- 03
+; --- scratchpad STORE / FETCH, indirect I/O ----------------------
+                LOAD s7, 5A
+                STORE s7, 3F
+                LOAD s8, 3F
+                FETCH s0, (s8)            ; 5A
+                OUTPUT s0, outp           ; 80 <- 5A
+                LOAD s8, 22
+                STORE s8, (s8)            ; ram[22] = 22
+                FETCH s1, 22
+                OUTPUT s1, outp           ; 80 <- 22
+                LOAD sA, 33
+                OUTPUT sA, (sA)           ; port 33 <- 33
+                INPUT sB, 07              ; test_core returns port + 1 -> 08
+                OUTPUT sB, outp           ; 80 <- 08
+                LOAD sC, 10
+                INPUT sB, (sC)            ; -> 11
+                OUTPUT sB, outp           ; 80 <- 11
+; --- conditional JUMP / CALL / RETURN ----------------------------
+                LOAD s0, 01
+                SUB s0, 01                ; Z=1
+                JUMP NZ, fail
+                JUMP Z, ok1
+                JUMP fail
+ok1:            LOAD s0, 00
+                COMPARE s0, 01            ; C=1
+                CALL NC, fail
+                CALL C, sub1              ; outputs 80 <- AA
+                CALL nested               ; outputs 80 <- BB, then 80 <- CC
+                LOAD sD, 77
+                OUTPUT sD, FE             ; FE <- 77 : done
+done:           JUMP done
+fail:           LOAD sD, EE
+                OUTPUT sD, FE             ; FE <- EE : failure
+                JUMP done
+sub1:           LOAD sE, AA
+                OUTPUT sE, outp
+                COMPARE sE, AA            ; Z=1
+                RETURN NZ                 ; not taken
+                RETURN Z                  ; taken
+                JUMP fail
+nested:         CALL inner
+                LOAD sE, CC
+                OUTPUT sE, outp
+                RETURN
+inner:          LOAD sE, BB
+                OUTPUT sE, outp
+                RETURN
+; flags: OUTPUT 81 <- (Z<<1 | C). LOAD/JUMP keep the flags while reading them.
+flags:          LOAD s9, 00
+                JUMP NZ, flags_c
+                LOAD s9, 02
+flags_c:        JUMP NC, flags_out
+                ADD s9, 01
+flags_out:      OUTPUT s9, 81
+                RETURN

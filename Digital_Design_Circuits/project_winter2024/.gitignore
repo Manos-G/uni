@@ -19,3 +19,6 @@ PASS*.DAT
 CONSTANT.TXT
 LABELS.TXT
 OUT.TXT
+
+# ROMs assembled from the simulator test programs (regenerate with tools/assemble.sh)
+tools/sim/*.vhd

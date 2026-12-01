@@ -1,0 +1,52 @@
+; cnttest.psm - THROWAWAY test program for the simulator (not the project deliverable).
+; 00-99 BCD counter. Delay = switch value x ~100 ms (switches = 0A -> ~1 s). Switches = 00 pauses.
+; Ports: IN 00 = switches, OUT 01 = LEDs (shows the switches), OUT 02 = display (packed BCD).
+;
+                CONSTANT sw_port, 00
+                CONSTANT led_port, 01
+                CONSTANT disp_port, 02
+                NAMEREG s4, ones
+                NAMEREG s5, tens
+;
+start:          LOAD ones, 00
+                LOAD tens, 00
+main:           CALL show
+                INPUT s3, sw_port
+                OUTPUT s3, led_port
+                COMPARE s3, 00
+                JUMP Z, main              ; all switches off: pause
+                LOAD s6, s3
+delay:          CALL wait_100ms
+                SUB s6, 01
+                JUMP NZ, delay
+; BCD increment 00..99
+                ADD ones, 01
+                COMPARE ones, 0A
+                JUMP NZ, main
+                LOAD ones, 00
+                ADD tens, 01
+                COMPARE tens, 0A
+                JUMP NZ, main
+                LOAD tens, 00
+                JUMP main
+;
+show:           LOAD s7, tens
+                SL0 s7
+                SL0 s7
+                SL0 s7
+                SL0 s7
+                OR s7, ones
+                OUTPUT s7, disp_port
+                RETURN
+;
+; ~100 ms at 50 MHz: 20 x 250 x (2 x 250 + 3) instructions x 2 clocks = 2,515,000 ins ~ 100.6 ms
+wait_100ms:     LOAD s2, 14               ; 20
+w2:             LOAD s1, FA               ; 250
+w1:             LOAD s0, FA               ; 250
+w0:             SUB s0, 01
+                JUMP NZ, w0
+                SUB s1, 01
+                JUMP NZ, w1
+                SUB s2, 01
+                JUMP NZ, w2
+                RETURN
